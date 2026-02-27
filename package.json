@@ -1,0 +1,21 @@
+{
+  "name": "openclaw-sessions-console",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch server/index.js",
+    "start": "node server/index.js",
+    "prod": "NODE_ENV=production node server/index.js",
+    "reindex": "node scripts/reindex.js",
+    "test": "node --test"
+
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.8.1",
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "glob": "^11.0.1",
+    "morgan": "^1.10.0"
+  }
+}

@@ -1,0 +1,49 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OpenClaw Sessions Console</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="app">
+    <aside class="sidebar">
+      <h2>Sessions</h2>
+      <input id="q" placeholder="Search text / title" />
+      <input id="agent" placeholder="Filter agent (main, builder...)" />
+      <div class="buttons-row">
+        <button id="btnSearch">Search</button>
+        <button id="btnRescan">Rescan</button>
+      </div>
+      <ul id="sessionList"></ul>
+    </aside>
+
+    <main class="content">
+      <div class="toolbar">
+        <button id="backupSession">Backup Session</button>
+        <button id="clearSession">Clear Session</button>
+        <button id="backupAgent">Backup Agent</button>
+        <button id="clearAgent">Clear Agent</button>
+        <select id="backupSelect"></select>
+        <button id="restoreBackup">Restore Backup</button>
+      </div>
+      <pre id="opsLog" class="ops"></pre>
+      <section id="sessionMeta"></section>
+      <section>
+        <h3>Transcript</h3>
+        <div id="messages"></div>
+      </section>
+      <section>
+        <h3>Tool Calls</h3>
+        <div id="toolCalls"></div>
+      </section>
+      <section>
+        <h3>Graph / Tree</h3>
+        <div id="graph"></div>
+      </section>
+    </main>
+  </div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
