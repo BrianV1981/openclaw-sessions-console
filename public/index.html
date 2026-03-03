@@ -4,44 +4,152 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>OpenClaw Sessions Console</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
+  <header class="topbar">
+    <strong class="app-title">OpenClaw Sessions Console</strong>
+    <div class="topbar-controls">
+      <div class="theme-group" role="group" aria-label="Theme">
+        <button class="btn btn-ghost theme-btn" data-theme="light" title="Use light theme">Light</button>
+        <button class="btn btn-ghost theme-btn" data-theme="dark" title="Use dark theme">Dark</button>
+        <button class="btn btn-ghost theme-btn" data-theme="system" title="Match system theme">System</button>
+      </div>
+      <div class="mode-group" role="group" aria-label="Mode">
+        <button class="btn btn-ghost mode-btn" data-mode="readonly">Read-only</button>
+        <button class="btn btn-ghost mode-btn" data-mode="indexing">Indexing</button>
+        <button class="btn btn-ghost mode-btn" data-mode="admin">Admin</button>
+      </div>
+    </div>
+  </header>
+
   <div id="app">
     <aside class="sidebar">
       <h2>Sessions</h2>
-      <input id="q" placeholder="Search text / title" />
-      <input id="agent" placeholder="Filter agent (main, builder...)" />
-      <div class="buttons-row">
-        <button id="btnSearch">Search</button>
-        <button id="btnRescan">Rescan</button>
+      <input id="q" placeholder="Search indexed text (FTS): message content, titles…" />
+      <input id="agent" placeholder="Filter by agent (e.g., main, builder)" />
+      <div class="controls-row">
+        <select id="sourceFilter" title="Filter by session source">
+          <option value="all">Source: All</option>
+          <option value="transcripts">Source: Transcripts</option>
+          <option value="memory">Source: Memory</option>
+          <option value="logs">Source: Logs</option>
+          <option value="archives">Source: Archives</option>
+        </select>
+        <select id="sortBy" title="Choose how sessions are ordered in the list">
+          <option value="recent">Sort: Most recent</option>
+          <option value="opened">Sort: Recently opened</option>
+          <option value="class">Sort: Classification</option>
+          <option value="title">Sort: Title (A→Z)</option>
+          <option value="messages">Sort: Message count (high→low)</option>
+        </select>
+        <select id="groupBy" title="Choose how sessions are grouped visually">
+          <option value="none">Group: None</option>
+          <option value="class">Group: Classification</option>
+          <option value="agent">Group: Agent</option>
+        </select>
       </div>
+      <div class="buttons-row">
+        <button id="btnSearch" class="btn btn-primary">Search</button>
+        <button id="btnSaveSearch" class="btn btn-secondary" title="Save current q/agent/source filters">Save search</button>
+      </div>
+      <div class="controls-row">
+        <select id="savedSearches" title="Load a saved search preset">
+          <option value="">Saved searches…</option>
+        </select>
+        <button id="btnDeleteSearch" class="btn btn-secondary" title="Delete selected saved search">Delete</button>
+      </div>
+      <p class="subtle">Search runs against local FTS index and title fields.</p>
+      <p class="subtle">Shortcuts: / focus search · ↑/↓ select preview · Enter open · P pin/unpin</p>
+      <div id="coverageCard" class="coverage-card subtle"></div>
       <ul id="sessionList"></ul>
+      <div class="buttons-row">
+        <button id="btnLoadMore" class="btn btn-secondary" hidden>Load more</button>
+      </div>
     </aside>
 
     <main class="content">
-      <div class="toolbar">
-        <button id="backupSession">Backup Session</button>
-        <button id="clearSession">Clear Session</button>
-        <button id="backupAgent">Backup Agent</button>
-        <button id="clearAgent">Clear Agent</button>
-        <select id="backupSelect"></select>
-        <button id="restoreBackup">Restore Backup</button>
-      </div>
-      <pre id="opsLog" class="ops"></pre>
       <section id="sessionMeta"></section>
-      <section>
+      <section id="sessionTitleEditor" class="title-editor" hidden>
+        <input id="sessionTitleInput" placeholder="Rename session title…" />
+        <button id="btnSaveTitle" class="btn btn-secondary">Save title</button>
+        <button id="btnResetTitle" class="btn btn-ghost">Reset</button>
+      </section>
+
+      <section class="actions">
+        <div id="actionsSafe">
+          <h3>Read-only actions</h3>
+          <div class="toolbar">
+            <button id="backupSession" class="btn btn-secondary" title="Create a timestamped backup of this session">Backup session</button>
+            <button id="backupAgent" class="btn btn-secondary" title="Backup all sessions for this agent">Backup agent</button>
+            <button id="restoreFromArchive" class="btn btn-secondary" title="Restore selected archive session back into active agent sessions">Restore archive session</button>
+          </div>
+        </div>
+
+        <div id="actionsIndexing" hidden>
+          <h3>Indexing actions (non-destructive)</h3>
+          <div class="toolbar">
+            <button id="btnRescan" class="btn btn-primary" title="Scan disk for new/changed session files and refresh index">Rescan transcripts</button>
+            <button id="btnReindex" class="btn btn-primary" title="Rebuild SQLite/FTS cache; does not modify transcript files">Rebuild index</button>
+            <button id="btnArchiveSnapshot" class="btn btn-secondary" title="Copy current live session files into append-only archives">Snapshot archive</button>
+          </div>
+        </div>
+
+        <div id="actionsAdmin" hidden>
+          <h3>Admin actions (danger)</h3>
+          <p class="warning">Admin Mode enabled. Destructive operations require typed confirmation.</p>
+          <div class="toolbar">
+            <button id="clearSession" class="btn btn-danger">Clear session (delete transcript)</button>
+            <button id="clearAgent" class="btn btn-danger">Clear agent (delete all sessions)</button>
+            <select id="backupSelect"></select>
+            <button id="restoreBackup" class="btn btn-danger">Restore backup…</button>
+          </div>
+        </div>
+      </section>
+
+      <pre id="opsLog" class="ops"></pre>
+
+      <section class="transcript-header">
         <h3>Transcript</h3>
-        <div id="messages"></div>
+        <div class="view-controls" role="toolbar" aria-label="Transcript controls">
+          <button id="toggleViewPanel" class="btn btn-secondary" aria-expanded="false" aria-controls="viewPanel" title="Open transcript visibility options">View options</button>
+          <button id="btnCleanView" class="btn btn-secondary" title="Enable a clean reading view by hiding tool calls, tool results, and thinking">Clean view</button>
+          <button id="btnResetView" class="btn btn-secondary" title="Restore full transcript visibility (show everything)">Reset view</button>
+          <button id="toggleDetails" class="btn btn-secondary" title="Show or hide the right-side details panel">Toggle details</button>
+        </div>
       </section>
-      <section>
-        <h3>Tool Calls</h3>
-        <div id="toolCalls"></div>
+
+      <section id="viewPanel" class="view-panel" hidden>
+        <label title="Hide inline tool call cards inside assistant messages. Useful when you want conversation-only reading."><input id="toggleTools" type="checkbox" /> Hide tool calls inline</label>
+        <label title="Hide transcript rows that are classified as toolResult messages."><input id="toggleToolResults" type="checkbox" /> Hide toolResult messages</label>
+        <label title="Hide detected thinking/reasoning sections while keeping the visible answer text."><input id="toggleThinking" type="checkbox" /> Hide thinking</label>
+        <label title="When enabled, thinking cards start collapsed and can be expanded per message."><input id="toggleThinkingCollapsed" type="checkbox" checked /> Collapse thinking by default</label>
+        <div class="view-presets">
+          <span class="subtle">Presets:</span>
+          <button id="presetClean" class="btn btn-secondary">Clean</button>
+          <button id="presetForensics" class="btn btn-secondary">Forensics</button>
+          <button id="presetBalanced" class="btn btn-secondary">Balanced</button>
+        </div>
       </section>
-      <section>
-        <h3>Graph / Tree</h3>
-        <div id="graph"></div>
-      </section>
+
+      <div class="main-grid">
+        <section>
+          <div id="messages"></div>
+        </section>
+
+        <aside id="detailsPanel" class="details-panel">
+          <div class="details-tabs">
+            <button class="btn btn-ghost details-tab" data-tab="toolcalls">Tool Calls</button>
+            <button class="btn btn-ghost details-tab" data-tab="timeline">Timeline</button>
+            <button class="btn btn-ghost details-tab" data-tab="graph">Graph</button>
+            <button class="btn btn-ghost details-tab" data-tab="raw">Raw</button>
+          </div>
+          <div id="detailsContent"></div>
+        </aside>
+      </div>
     </main>
   </div>
   <script type="module" src="/app.js"></script>

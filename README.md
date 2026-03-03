@@ -10,29 +10,55 @@ Local, forensic sessions console for OpenClaw.
 
 ## Install / run
 
+### Quick start (local)
+
 ```bash
-cd /home/kingb/.openclaw/workspace/openclaw-sessions-console
+cd ~/.openclaw/workspace/openclaw-sessions-console
+
+# first time (or after pulling updates)
 npm install
+
+# run the server (dev mode)
 npm run dev
-# or:
-npm run prod
+
+# or run production mode
+# npm run prod
 ```
 
 Open:
 - http://127.0.0.1:3090
 
+Notes:
+- This tool is intended to bind **locally** (127.0.0.1) by default.
+- Source-of-truth transcripts are read from: `~/.openclaw/agents/*/sessions/*.jsonl`
+
 ## What you can do
 
 - Browse sessions across agents
 - Full-text search (FTS)
+- Source-aware history filtering (transcripts, memory, logs, archives)
+- Coverage card showing discovered vs indexed sources
+- Archive snapshot action to preserve live sessions into append-only archive copies
+- Two-stage session navigation in the sidebar:
+  - single-click to open an inline preview (participants, classification, snippets)
+  - explicit **Open** button (or double-click row) to load the full transcript
+- Remembers last-open session + transcript scroll position per session
+- Sort option for recently-opened sessions
+- Pin sessions to the top of the sidebar (persisted in localStorage)
 - View:
   - transcript messages
-  - extracted tool calls
+  - extracted tool calls (with name filter + errors-only option in Details tab)
   - message parent/edge graph
+- Collapse/hide “Thinking” blocks independently from tool-call visibility
+- Keyboard shortcuts for navigation (`/`, `↑/↓`, `Enter`, `P`)
+- View options panel for transcript cleanliness controls + presets (Clean/Forensics/Balanced)
+- Details panel includes timeline markers (user turns, tools, potential errors)
+- Session header shows lightweight usage overlays (message/tool counts + tokens when metadata exists)
 - Admin actions:
   - backup agent/session
   - clear agent/session (**confirm required**)
   - restore from backup (**confirm required**)
+  - restore a selected archive session back into active agent sessions (**confirm required**)
 - Reindex/rescan transcripts
 
 ## API (selected)
@@ -53,6 +79,16 @@ Actions:
 Indexing:
 - `POST /api/index/reindex`
 - `POST /api/index/rescan`
+
+## UI persistence (localStorage)
+
+Client-only preferences are stored locally in the browser:
+
+- `ocsc:pins:v1` → pinned session ids for sidebar pinning
+- `ocsc:thinking-prefs:v1` → thinking visibility/collapse defaults
+- `oc-theme` → theme selection
+
+Pinned sessions respect current search/filter results (only matching pinned sessions are shown).
 
 ## Security / configuration
 

@@ -17,16 +17,23 @@ npm run dev
 
 The server enforces **local-only hosts** (loopback).
 
-## Data directory
+## Data + local project folders
 
-The console stores its rebuildable SQLite cache + audit log under `DATA_DIR`.
+By default, the console now keeps its local state inside the project folder.
 
-- `DATA_DIR` (optional)
-  - If omitted, a safe default is used by the server.
+- `DATA_DIR` (default: `<project>/data`)
+- `OPENCLAW_MEMORY_ROOT` (default: `<project>/memory`)
+- `OPENCLAW_LOGS_ROOT` (default: `<project>/logs`)
+- `OPENCLAW_ARCHIVE_ROOT` (default: `<project>/archives/sessions`)
 
 Key files:
 - `DATA_DIR/index.sqlite` (rebuildable cache)
 - `DATA_DIR/audit.jsonl` (append-only audit log; authoritative for audit)
+
+Notes:
+- Agent transcript source is still `OPENCLAW_AGENTS_ROOT` (`~/.openclaw/agents` by default).
+- Memory markdown files under `<project>/memory/*.md` are indexed as memory sessions.
+- JSONL files under `<project>/logs/**/*.jsonl` are indexed as log sessions.
 
 ## Auth tokens (optional)
 

@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Project-local session-console folders for data/memory/logs by default.
+- Memory markdown + logs indexing support as first-class session sources.
+- Source filter in sidebar (`all/transcripts/memory/logs`).
+- Coverage API/card (`/api/index/coverage`) showing discovered vs indexed counts.
+
+### Changed
+- Reindex now prunes stale sessions that no longer exist on disk.
+- `/api/sessions` now clamps `limit` and supports `source` filtering.
+
 ## [0.1.0] - 2026-02-27
 
 ### Added

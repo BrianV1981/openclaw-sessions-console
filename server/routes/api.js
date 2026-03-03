@@ -1,10 +1,15 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { Router } from 'express';
+import { globSync } from 'glob';
 import { db } from '../lib/db.js';
 import { backupAgent, backupSession, clearAgent, clearSession, restoreBackup } from '../lib/store-actions.js';
 import { indexOne, reindexAll, scanForNew } from '../lib/indexer.js';
+import { restoreArchiveFile, snapshotAllSessions } from '../lib/archive.js';
 import { resolveInsideRoot } from '../../vendor/nerve/path-safety.js';
 import { config } from '../../vendor/nerve/config.js';
 import { writeAuditEvent } from '../lib/audit.js';
+import { normalizeFtsQuery } from '../lib/search.js';
 
 export const api = Router();
 
@@ -33,21 +38,87 @@ function mutate(endpoint, getIdentifiers, fn) {
 
 api.get('/health', (_req, res) => res.json({ ok: true }));
 
+api.get('/index/coverage', (_req, res) => {
+  const transcriptsOnDisk = globSync(path.join(config.agentsRoot, '*/sessions/*.jsonl')).length;
+  const memoryOnDisk = (config.memoryRoot && fs.existsSync(config.memoryRoot)) ? globSync(path.join(config.memoryRoot, '*.md')).length : 0;
+  const logsOnDisk = (config.logsRoot && fs.existsSync(config.logsRoot)) ? globSync(path.join(config.logsRoot, '**/*.jsonl')).length : 0;
+  const archivesOnDisk = (config.archiveRoot && fs.existsSync(config.archiveRoot)) ? globSync(path.join(config.archiveRoot, '**/*.jsonl')).length : 0;
+
+  const indexedTotal = db.prepare('SELECT COUNT(*) c FROM sessions').get().c;
+  const indexedMemory = db.prepare("SELECT COUNT(*) c FROM sessions WHERE agent_name='memory'").get().c;
+  const indexedLogs = db.prepare("SELECT COUNT(*) c FROM sessions WHERE agent_name='logs'").get().c;
+  const indexedArchives = db.prepare("SELECT COUNT(*) c FROM sessions WHERE agent_name='archive'").get().c;
+  const indexedTranscripts = indexedTotal - indexedMemory - indexedLogs - indexedArchives;
+
+  res.json({
+    roots: {
+      agentsRoot: config.agentsRoot,
+      memoryRoot: config.memoryRoot,
+      logsRoot: config.logsRoot,
+      archiveRoot: config.archiveRoot,
+    },
+    discovered: {
+      transcripts: transcriptsOnDisk,
+      memory: memoryOnDisk,
+      logs: logsOnDisk,
+      archives: archivesOnDisk,
+      total: transcriptsOnDisk + memoryOnDisk + logsOnDisk + archivesOnDisk,
+    },
+    indexed: {
+      transcripts: indexedTranscripts,
+      memory: indexedMemory,
+      logs: indexedLogs,
+      archives: indexedArchives,
+      total: indexedTotal,
+    },
+    gaps: {
+      transcripts: transcriptsOnDisk - indexedTranscripts,
+      memory: memoryOnDisk - indexedMemory,
+      logs: logsOnDisk - indexedLogs,
+      archives: archivesOnDisk - indexedArchives,
+    },
+  });
+});
+
 api.get('/sessions', (req, res) => {
-  const { q = '', agent = '', limit = 200 } = req.query;
+  const { q = '', agent = '', source = 'all', limit = 200, offset = 0 } = req.query;
+  const qText = String(q || '').trim();
+  const qFts = normalizeFtsQuery(qText);
+  const lim = Math.min(Math.max(Number(limit) || 200, 1), 1000);
+  const off = Math.max(Number(offset) || 0, 0);
+
+  const sourceKey = String(source || 'all').toLowerCase();
+  let sourceClause = '1=1';
+  if (sourceKey === 'memory') sourceClause = `s.agent_name = 'memory'`;
+  else if (sourceKey === 'logs') sourceClause = `s.agent_name = 'logs'`;
+  else if (sourceKey === 'archives' || sourceKey === 'archive') sourceClause = `s.agent_name = 'archive'`;
+  else if (sourceKey === 'transcripts') sourceClause = `s.agent_name NOT IN ('memory','logs','archive')`;
+
   let rows;
-  if (q) {
+
+  if (qText && qFts) {
     rows = db.prepare(`
       SELECT DISTINCT s.* FROM sessions s
       LEFT JOIN messages_fts f ON f.session_id = s.id
       WHERE (? = '' OR s.agent_name = ?)
+        AND ${sourceClause}
         AND (s.title LIKE '%' || ? || '%' OR f.content_text MATCH ?)
       ORDER BY s.last_message_at DESC
-      LIMIT ?`).all(agent, agent, q, q, Number(limit));
+      LIMIT ? OFFSET ?`).all(agent, agent, qText, qFts, lim, off);
+  } else if (qText) {
+    rows = db.prepare(`
+      SELECT * FROM sessions s
+      WHERE (? = '' OR s.agent_name = ?)
+        AND ${sourceClause}
+        AND s.title LIKE '%' || ? || '%'
+      ORDER BY s.last_message_at DESC
+      LIMIT ? OFFSET ?`).all(agent, agent, qText, lim, off);
   } else {
-    rows = db.prepare(`SELECT * FROM sessions WHERE (? = '' OR agent_name = ?) ORDER BY last_message_at DESC LIMIT ?`).all(agent, agent, Number(limit));
+    rows = db.prepare(`SELECT * FROM sessions s WHERE (? = '' OR s.agent_name = ?) AND ${sourceClause} ORDER BY s.last_message_at DESC LIMIT ? OFFSET ?`).all(agent, agent, lim, off);
   }
-  res.json({ sessions: rows });
+
+  const hasMore = rows.length === lim;
+  res.json({ sessions: rows, source: sourceKey, limit: lim, offset: off, hasMore, nextOffset: hasMore ? off + lim : null });
 });
 
 api.get('/sessions/:id', (req, res) => {
@@ -90,6 +161,13 @@ api.post('/actions/restore/:backupId', mutate('/actions/restore/:backupId', (req
 api.post('/index/reindex', mutate('/index/reindex', null, () => reindexAll()));
 
 api.post('/index/rescan', mutate('/index/rescan', null, () => scanForNew()));
+api.post('/actions/archive/sessions', mutate('/actions/archive/sessions', null, () => snapshotAllSessions()));
+api.post('/actions/archive/restore/:id', mutate('/actions/archive/restore/:id', (req) => ({ sessionKey: req.params.id }), (req) => {
+  const row = db.prepare("SELECT session_file, agent_name FROM sessions WHERE id = ?").get(req.params.id);
+  if (!row) throw new Error('session not found');
+  if (row.agent_name !== 'archive') throw new Error('only archive sessions can be restored');
+  return restoreArchiveFile(row.session_file);
+}));
 
 api.post('/index/session', mutate('/index/session', (req) => ({ sessionKey: req.body?.sessionFile }), async (req) => {
   const { sessionFile } = req.body || {};

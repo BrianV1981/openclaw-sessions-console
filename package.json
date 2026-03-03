@@ -8,8 +8,8 @@
     "start": "node server/index.js",
     "prod": "NODE_ENV=production node server/index.js",
     "reindex": "node scripts/reindex.js",
+    "archive:sessions": "node scripts/archive-sessions.js",
     "test": "node --test"
-
   },
   "dependencies": {
     "better-sqlite3": "^11.8.1",
