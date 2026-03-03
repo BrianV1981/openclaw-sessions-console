@@ -32,6 +32,7 @@ async function bootstrap() {
   process.env.AUTH_TOKEN_ID = 'main';
   process.env.RATE_LIMIT_MAX = '5';
   process.env.RATE_LIMIT_WINDOW_MS = '60000';
+  process.env.REQUIRE_BACKUP_BEFORE_CLEAR = '0';
 
   const { createApp } = await import('../server/app.js');
   await import('../server/lib/db.js');

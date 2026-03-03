@@ -56,3 +56,9 @@ Accepted headers:
 - `RATE_LIMIT_MAX` (default: `30`)
 
 Applied to mutating `/api` requests.
+
+## Clear-action backup policy
+
+- `REQUIRE_BACKUP_BEFORE_CLEAR` (default: `1`)
+  - when enabled, `clear session`/`clear agent` requires an existing backup record first
+  - set to `0` only if you intentionally want to bypass this safety guard

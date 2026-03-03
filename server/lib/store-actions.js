@@ -22,6 +22,27 @@ function ensureConfirm(confirm) {
   if (confirm !== 'CONFIRM') throw new Error('Explicit confirmation required: send confirm="CONFIRM"');
 }
 
+function hasBackupForSession(sessionId) {
+  const row = db.prepare('SELECT id FROM backups WHERE session_id = ? ORDER BY created_at DESC LIMIT 1').get(sessionId);
+  return Boolean(row);
+}
+
+function hasBackupForAgent(agentName) {
+  const row = db.prepare('SELECT id FROM backups WHERE agent_name = ? ORDER BY created_at DESC LIMIT 1').get(agentName);
+  return Boolean(row);
+}
+
+function ensureBackupCoverage({ sessionId, agentName }) {
+  const bypass = String(process.env.REQUIRE_BACKUP_BEFORE_CLEAR || '1') === '0';
+  if (bypass) return;
+  if (sessionId && !hasBackupForSession(sessionId)) {
+    throw new Error('No backup found for this session. Run Backup session first (or set REQUIRE_BACKUP_BEFORE_CLEAR=0 to bypass).');
+  }
+  if (agentName && !hasBackupForAgent(agentName)) {
+    throw new Error('No backup found for this agent. Run Backup agent first (or set REQUIRE_BACKUP_BEFORE_CLEAR=0 to bypass).');
+  }
+}
+
 export function backupAgent(agentName) {
   const files = globSync(path.join(config.agentsRoot, agentName, 'sessions/*.jsonl'));
   const backupId = `${Date.now()}_${agentName}`;
@@ -56,6 +77,10 @@ export function backupSession(sessionId) {
 
 export function clearAgent(agentName, confirm) {
   ensureConfirm(confirm);
+  if (['memory', 'logs', 'archive'].includes(String(agentName || '').toLowerCase())) {
+    throw new Error('Clearing synthetic sources (memory/logs/archive) is blocked');
+  }
+  ensureBackupCoverage({ agentName });
   const files = globSync(path.join(config.agentsRoot, agentName, 'sessions/*.jsonl'));
   const ops = [];
   for (const src of files) {
@@ -67,8 +92,12 @@ export function clearAgent(agentName, confirm) {
 
 export function clearSession(sessionId, confirm) {
   ensureConfirm(confirm);
-  const row = db.prepare('SELECT session_file FROM sessions WHERE id = ?').get(sessionId);
+  const row = db.prepare('SELECT session_file, agent_name FROM sessions WHERE id = ?').get(sessionId);
   if (!row) throw new Error('Session not found');
+  if (['memory', 'logs', 'archive'].includes(String(row.agent_name || '').toLowerCase())) {
+    throw new Error('Clearing synthetic sources (memory/logs/archive) is blocked');
+  }
+  ensureBackupCoverage({ sessionId });
   fs.unlinkSync(row.session_file);
   return { cleared: 1, operations: [{ op: 'delete', src: row.session_file }] };
 }
